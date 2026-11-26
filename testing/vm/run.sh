@@ -1722,7 +1722,8 @@ KERNEL="$(resolve_kernel)"
 
 [[ "$TEST_VM_ARCH_SUPPORTED" == 1 ]] ||
 	die "test-vm supports x86_64 and aarch64 hosts only, not $TEST_VM_ARCH"
-[[ -r /dev/kvm && -w /dev/kvm ]] || die "/dev/kvm is required and must be accessible"
+USE_KVM=0
+[[ -r /dev/kvm && -w /dev/kvm ]] && USE_KVM=1
 
 RUNTIME_KEY="$(<"$TEST_VM_HOST_BUNDLE/runtime-image-key")"
 ROOTFS="$RUNTIME_CACHE_DIR/$RUNTIME_KEY.qcow2"
@@ -1963,7 +1964,11 @@ KERNEL_NET_DEVICE="virtio-net-pci,netdev=net0"
 # devices, declared so that the root disk is vda.
 case "$TEST_VM_ARCH" in
 x86_64)
-	MACHINE_ARGS=(-cpu host -machine q35)
+	if [[ "$USE_KVM" == 1 ]]; then
+		MACHINE_ARGS=(-cpu host -machine q35)
+	else
+		MACHINE_ARGS=(-cpu max -machine q35)
+	fi
 	DISK_ARGS=(
 		-drive "file=${OVERLAY},if=virtio,format=qcow2"
 		-drive "file=${SEED},if=virtio,format=raw,readonly=on"
@@ -1982,8 +1987,14 @@ aarch64)
 	;;
 esac
 
+if [[ "$USE_KVM" == 1 ]]; then
+	ACCEL_ARGS=(-enable-kvm)
+else
+	ACCEL_ARGS=(-accel tcg,thread=multi)
+fi
+
 QEMU_ARGS=(
-	-enable-kvm \
+	"${ACCEL_ARGS[@]}" \
 	"${MACHINE_ARGS[@]}" \
 	-smp "$CPUS" \
 	-m "$MEMORY" \
